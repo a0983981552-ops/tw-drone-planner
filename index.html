@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>無人機農藥代噴紀錄系統 — 安全登入</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between relative overflow-x-hidden">
+
+    <!-- 背景裝飾光暈 -->
+    <div class="pointer-events-none fixed inset-0 overflow-hidden">
+        <div class="absolute -top-32 -left-32 w-96 h-96 bg-emerald-500/15 rounded-full blur-3xl"></div>
+        <div class="absolute -bottom-32 -right-32 w-96 h-96 bg-teal-500/15 rounded-full blur-3xl"></div>
+    </div>
+
+    <!-- 主容器 -->
+    <main class="relative z-10 flex-1 flex items-center justify-center p-4 sm:p-6">
+        <div class="w-full max-w-md bg-slate-900/90 backdrop-blur-xl border border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
+
+            <!-- 頂部品牌識別 -->
+            <div class="bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/60 px-6 pt-8 pb-6 border-b border-slate-800 text-center">
+                <div class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center text-emerald-400 shadow-lg">
+                    <i class="fa-solid fa-plane-up text-2xl"></i>
+                </div>
+                <h1 class="text-xl font-bold tracking-wide text-white">無人機農藥代噴紀錄系統</h1>
+                <p class="text-xs text-slate-400 mt-1.5">防檢署 KML 軌跡回報・民航局申報・公司留存系統</p>
+                <div class="mt-3 inline-flex items-center gap-1.5 text-[11px] font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 px-3 py-1 rounded-full">
+                    <i class="fa-solid fa-shield-halved"></i>
+                    後端白名單驗證・未授權無法載入系統
+                </div>
+            </div>
+
+            <!-- 內容切換區 -->
+            <div class="p-6 sm:p-7">
+
+                <!-- 狀態 1：尚未填入設定值 -->
+                <section id="view-unconfigured" class="hidden space-y-4 text-center">
+                    <div class="w-12 h-12 mx-auto rounded-full bg-amber-500/15 text-amber-400 flex items-center justify-center">
+                        <i class="fa-solid fa-wrench text-xl"></i>
+                    </div>
+                    <h2 class="text-base font-bold text-amber-300">尚未完成後端連線設定</h2>
+                    <p class="text-xs text-slate-300 leading-relaxed text-left bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+                        請先開啟 <code>index.html</code> 並填入以下兩項設定值後重新上傳至 GitHub Pages：<br><br>
+                        1. <code>GOOGLE_CLIENT_ID</code>（Google Cloud OAuth 用戶端 ID）<br>
+                        2. <code>GAS_WEBAPP_URL</code>（Google Apps Script 部署網址）<br><br>
+                        詳細步驟請參閱專案中的 <code>部署與設定教學.md</code>。
+                    </p>
+                </section>
+
+                <!-- 狀態 2：Google 登入畫面 -->
+                <section id="view-login" class="hidden space-y-5 text-center">
+                    <div class="space-y-1.5">
+                        <h2 class="text-base font-bold text-white">請使用 Google 帳號登入</h2>
+                        <p class="text-xs text-slate-400 leading-relaxed">
+                            僅限公司後台已核准之飛手與管理員存取。<br>
+                            若您是首次使用，登入後系統將自動送出審核申請。
+                        </p>
+                    </div>
+
+                    <!-- Google 官方登入按鈕掛載區 -->
+                    <div class="flex flex-col items-center justify-center py-2 min-h-[56px]">
+                        <div id="google-signin-button"></div>
+                        <p id="gsi-loading-hint" class="text-[11px] text-slate-500 mt-2">正在載入 Google 安全登入模組...</p>
+                    </div>
+
+                    <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3.5 text-left space-y-1.5 text-[11px] text-slate-400">
+                        <p class="font-semibold text-slate-300 flex items-center gap-1.5">
+                            <i class="fa-solid fa-lock text-emerald-400"></i> 存取安全機制說明
+                        </p>
+                        <p>• 系統主程式與資料庫皆由後端加密驗簽後才動態載入。</p>
+                        <p>• 所有農噴作業紀錄將依登入之 Google 帳號留存稽核。</p>
+                    </div>
+                </section>
+
+                <!-- 狀態 3：驗證與載入中 -->
+                <section id="view-loading" class="space-y-4 py-6 text-center">
+                    <div class="w-12 h-12 mx-auto border-4 border-emerald-500/25 border-t-emerald-400 rounded-full animate-spin"></div>
+                    <div class="space-y-1">
+                        <h2 id="loading-title" class="text-sm font-bold text-white">正在連線後端驗證身分...</h2>
+                        <p id="loading-desc" class="text-xs text-slate-400">正在核對 Google 簽章與公司授權白名單，請稍候</p>
+                    </div>
+                </section>
+
+                <!-- 狀態 4：待管理員審核 -->
+                <section id="view-pending" class="hidden space-y-4 text-center">
+                    <div class="w-14 h-14 mx-auto rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-400 flex items-center justify-center">
+                        <i class="fa-solid fa-hourglass-half text-2xl"></i>
+                    </div>
+                    <div class="space-y-1">
+                        <h2 class="text-base font-bold text-amber-300">帳號等待管理員審核中</h2>
+                        <p id="pending-email" class="text-xs font-mono text-slate-300 bg-slate-950/80 inline-block px-3 py-1 rounded-lg border border-slate-800 mt-1"></p>
+                    </div>
+                    <p id="pending-message" class="text-xs text-slate-300 leading-relaxed bg-amber-500/10 border border-amber-500/25 rounded-xl p-3.5 text-left">
+                        系統已自動將您的帳號登記至後台試算表。請通知管理員將您的狀態修改為「已核准」後，再重新登入即可使用。
+                    </p>
+                    <div class="flex flex-col gap-2 pt-1">
+                        <button id="btn-pending-retry" type="button" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-4 rounded-xl text-xs transition flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-rotate-right"></i> 我已獲核准，重新登入檢查
+                        </button>
+                        <button id="btn-pending-switch" type="button" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold py-2 px-4 rounded-xl text-xs transition">
+                            切換其他 Google 帳號
+                        </button>
+                    </div>
+                </section>
+
+                <!-- 狀態 5：帳號已停權 -->
+                <section id="view-disabled" class="hidden space-y-4 text-center">
+                    <div class="w-14 h-14 mx-auto rounded-full bg-rose-500/15 border border-rose-400/30 text-rose-400 flex items-center justify-center">
+                        <i class="fa-solid fa-ban text-2xl"></i>
+                    </div>
+                    <div class="space-y-1">
+                        <h2 class="text-base font-bold text-rose-400">此帳號存取權限已停用</h2>
+                        <p id="disabled-email" class="text-xs font-mono text-slate-300 bg-slate-950/80 inline-block px-3 py-1 rounded-lg border border-slate-800 mt-1"></p>
+                    </div>
+                    <p id="disabled-message" class="text-xs text-slate-300 leading-relaxed bg-rose-500/10 border border-rose-500/25 rounded-xl p-3.5 text-left">
+                        您的帳號已被管理員設為停權狀態，無法存取農噴紀錄系統。如有疑問請聯繫公司管理員。
+                    </p>
+                    <button id="btn-disabled-switch" type="button" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold py-2.5 px-4 rounded-xl text-xs transition">
+                        切換其他 Google 帳號
+                    </button>
+                </section>
+
+                <!-- 狀態 6：連線或驗證錯誤 -->
+                <section id="view-error" class="hidden space-y-4 text-center">
+                    <div class="w-12 h-12 mx-auto rounded-full bg-rose-500/15 text-rose-400 flex items-center justify-center">
+                        <i class="fa-solid fa-triangle-exclamation text-xl"></i>
+                    </div>
+                    <h2 class="text-base font-bold text-rose-300">登入驗證發生異常</h2>
+                    <p id="error-message" class="text-xs text-slate-300 leading-relaxed bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 text-left break-all"></p>
+                    <button id="btn-error-retry" type="button" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-4 rounded-xl text-xs transition">
+                        返回重新登入
+                    </button>
+                </section>
+
+            </div>
+        </div>
+    </main>
+
+    <footer class="relative z-10 py-4 text-center text-[11px] text-slate-500">
+        © <span id="login-footer-year"></span> 植保無人機代噴管理系統・受後端權限保護
+    </footer>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // =========================================================================
+            // 【必填設定區】請替換為您自己的 Google OAuth Client ID 與 GAS 部署網址
+            // =========================================================================
+            const CONFIG = {
+                GOOGLE_CLIENT_ID: '357893234314-4ul2m1vsq9q9cpsavqprel5s2b6q65bd.apps.googleusercontent.com',
+                GAS_WEBAPP_URL: 'https://script.google.com/macros/s/AKfycbwLVkT7KpOVSfU_sV3Cp83as2A2NCrTDOOv96XRMpBZOdV00RgxBn-Y8XTeVTwlNn-D/exec'
+            };
+
+            const SESSION_STORAGE_KEY = 'drone_gas_session_token_v3';
+            let gsiInitialized = false;
+
+            document.getElementById('login-footer-year').innerText = String(new Date().getFullYear());
+
+            function showView(viewId) {
+                const allViews = [
+                    'view-unconfigured',
+                    'view-login',
+                    'view-loading',
+                    'view-pending',
+                    'view-disabled',
+                    'view-error'
+                ];
+                allViews.forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.classList.toggle('hidden', id !== viewId);
+                });
+            }
+
+            function setLoadingText(title, desc) {
+                const t = document.getElementById('loading-title');
+                const d = document.getElementById('loading-desc');
+                if (t) t.innerText = title;
+                if (d) d.innerText = desc;
+            }
+
+            function isConfigured() {
+                return Boolean(
+                    CONFIG.GOOGLE_CLIENT_ID &&
+                    CONFIG.GOOGLE_CLIENT_ID.indexOf('請填入') === -1 &&
+                    CONFIG.GAS_WEBAPP_URL &&
+                    CONFIG.GAS_WEBAPP_URL.indexOf('請填入') === -1 &&
+                    /^https:\/\/script\.google\.com\/macros\/s\//.test(CONFIG.GAS_WEBAPP_URL)
+                );
+            }
+
+            async function postToGas(payload) {
+                const resp = await fetch(CONFIG.GAS_WEBAPP_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(payload),
+                    redirect: 'follow'
+                });
+                if (!resp.ok) {
+                    throw new Error('後端伺服器回應錯誤 (HTTP ' + resp.status + ')');
+                }
+                return await resp.json();
+            }
+
+            /**
+             * 後端授權通過後，將 Session 與雲端資料安全注入主程式並載入執行
+             */
+            function mountAuthorizedApp(res) {
+                if (!res || !res.appHtml) {
+                    showError('後端未回傳主系統畫面，請確認 GAS 專案中是否已建立 AppContent.html。');
+                    return;
+                }
+
+                try {
+                    if (res.sessionToken) {
+                        sessionStorage.setItem(SESSION_STORAGE_KEY, res.sessionToken);
+                    }
+                } catch (e) {}
+
+                const bootData = {
+                    gasUrl: CONFIG.GAS_WEBAPP_URL,
+                    sessionToken: res.sessionToken || '',
+                    user: res.user || {},
+                    masterDB: res.masterDB || {},
+                    templates: res.templates || [],
+                    recentRecords: res.recentRecords || []
+                };
+
+                // 安全序列化 JSON，避免閉合 script 標籤或特殊換行破壞 HTML 結構
+                const safeBootJson = JSON.stringify(bootData)
+                    .replace(/</g, '\\u003c')
+                    .replace(/>/g, '\\u003e')
+                    .replace(/\u2028/g, '\\u2028')
+                    .replace(/\u2029/g, '\\u2029');
+
+                const bootScript = '<script>window.__DRONE_BOOT__ = ' + safeBootJson + ';<\/script>';
+                let finalHtml = res.appHtml;
+                if (finalHtml.indexOf('</head>') !== -1) {
+                    finalHtml = finalHtml.replace('</head>', bootScript + '\n</head>');
+                } else {
+                    finalHtml = bootScript + '\n' + finalHtml;
+                }
+
+                document.open();
+                document.write(finalHtml);
+                document.close();
+            }
+
+            function handleAuthResponse(res) {
+                if (res && res.ok && res.status === 'approved') {
+                    setLoadingText('驗證通過！正在載入農噴紀錄系統...', '已取得 Google 試算表資料庫與歷史範本');
+                    mountAuthorizedApp(res);
+                    return;
+                }
+
+                try {
+                    sessionStorage.removeItem(SESSION_STORAGE_KEY);
+                } catch (e) {}
+
+                if (res && res.status === 'pending') {
+                    document.getElementById('pending-email').innerText = res.email || '（未知帳號）';
+                    if (res.message) document.getElementById('pending-message').innerText = res.message;
+                    showView('view-pending');
+                    return;
+                }
+
+                if (res && res.status === 'disabled') {
+                    document.getElementById('disabled-email').innerText = res.email || '（未知帳號）';
+                    if (res.message) document.getElementById('disabled-message').innerText = res.message;
+                    showView('view-disabled');
+                    return;
+                }
+
+                if (res && res.status === 'expired') {
+                    showLoginScreen();
+                    return;
+                }
+
+                showError((res && res.message) || '身分驗證未通過，請稍後再試。');
+            }
+
+            function showError(msg) {
+                document.getElementById('error-message').innerText = msg;
+                showView('view-error');
+            }
+
+            async function handleGoogleCredential(response) {
+                if (!response || !response.credential) {
+                    showError('未能取得 Google 登入憑證，請重新點擊登入按鈕。');
+                    return;
+                }
+                setLoadingText('正在驗證 Google 帳號與白名單...', '請稍候約 1～3 秒');
+                showView('view-loading');
+
+                try {
+                    const res = await postToGas({
+                        action: 'google_login',
+                        idToken: response.credential
+                    });
+                    handleAuthResponse(res);
+                } catch (err) {
+                    console.error('Google 登入驗證失敗:', err);
+                    showError('無法連線後端驗證伺服器：' + (err.message || String(err)) + '。請確認 GAS 已部署且權限設為「所有人」。');
+                }
+            }
+
+            function showLoginScreen() {
+                showView('view-login');
+                initGoogleSignInButton();
+            }
+
+            function initGoogleSignInButton() {
+                const container = document.getElementById('google-signin-button');
+                const hint = document.getElementById('gsi-loading-hint');
+
+                let attempts = 0;
+                const timer = setInterval(() => {
+                    attempts++;
+                    if (window.google && window.google.accounts && window.google.accounts.id) {
+                        clearInterval(timer);
+                        if (!gsiInitialized) {
+                            window.google.accounts.id.initialize({
+                                client_id: CONFIG.GOOGLE_CLIENT_ID,
+                                callback: handleGoogleCredential,
+                                auto_select: false,
+                                cancel_on_tap_outside: true,
+                                ux_mode: 'popup'
+                            });
+                            gsiInitialized = true;
+                        }
+                        container.innerHTML = '';
+                        window.google.accounts.id.renderButton(container, {
+                            theme: 'filled_black',
+                            size: 'large',
+                            shape: 'pill',
+                            text: 'signin_with',
+                            locale: 'zh_TW',
+                            width: 280
+                        });
+                        if (hint) hint.classList.add('hidden');
+                    } else if (attempts >= 50) {
+                        clearInterval(timer);
+                        if (hint) {
+                            hint.innerText = 'Google 登入模組載入逾時，請檢查網路連線或停用廣告攔截器後重新整理。';
+                            hint.classList.remove('text-slate-500');
+                            hint.classList.add('text-rose-400');
+                        }
+                    }
+                }, 200);
+            }
+
+            async function bootstrapLoginShell() {
+                if (!isConfigured()) {
+                    showView('view-unconfigured');
+                    return;
+                }
+
+                // 若同一分頁已有有效 Session，先向後端即時複驗（防止已被停權仍可進入）
+                let existingToken = '';
+                try {
+                    existingToken = sessionStorage.getItem(SESSION_STORAGE_KEY) || '';
+                } catch (e) {}
+
+                if (existingToken) {
+                    setLoadingText('正在恢復安全連線...', '正在向後端複驗帳號授權狀態');
+                    showView('view-loading');
+                    try {
+                        const res = await postToGas({
+                            action: 'session_login',
+                            sessionToken: existingToken
+                        });
+                        handleAuthResponse(res);
+                        return;
+                    } catch (err) {
+                        try { sessionStorage.removeItem(SESSION_STORAGE_KEY); } catch (e) {}
+                    }
+                }
+
+                showLoginScreen();
+            }
+
+            function resetAndShowLogin() {
+                try {
+                    sessionStorage.removeItem(SESSION_STORAGE_KEY);
+                    if (window.google && window.google.accounts && window.google.accounts.id) {
+                        window.google.accounts.id.disableAutoSelect();
+                    }
+                } catch (e) {}
+                showLoginScreen();
+            }
+
+            document.getElementById('btn-pending-retry').addEventListener('click', resetAndShowLogin);
+            document.getElementById('btn-pending-switch').addEventListener('click', resetAndShowLogin);
+            document.getElementById('btn-disabled-switch').addEventListener('click', resetAndShowLogin);
+            document.getElementById('btn-error-retry').addEventListener('click', resetAndShowLogin);
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', bootstrapLoginShell);
+            } else {
+                bootstrapLoginShell();
+            }
+        })();
+    </script>
+</body>
+</html>
